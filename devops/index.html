@@ -1,0 +1,344 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>배포 인프라 포트폴리오 | 김동현</title>
+<meta name="description" content="EKS·ArgoCD GitOps 배포 흐름과 EKS 클러스터 버전 마이그레이션, 이전 EC2·Jenkins 배포 구조 개선 - 김동현">
+<link rel="stylesheet" href="../assets/portfolio.css">
+<style>
+  .badge { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12px; font-weight: 700; margin-right: 6px; vertical-align: 1px; }
+  .badge.w { background: var(--warn); }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+  .legend i { display: inline-block; width: 14px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: 0; border: 1.5px solid; }
+  .legend .k { background: var(--card); border-color: var(--line); }
+  .legend .n { background: var(--accent-soft); border-color: var(--accent); }
+  .legend .m { background: var(--warn-soft); border-color: var(--warn); }
+  svg .bdg { fill: var(--accent); } svg .bdg-w { fill: var(--warn); }
+  svg .bdgt { fill: #fff; font-size: 11px; font-weight: 700; }
+  svg .lane { fill: var(--card); stroke: none; }
+  svg .lane-line { stroke: var(--line); stroke-width: 1.2; stroke-dasharray: 3 3; }
+  ol.mig { counter-reset: none; list-style: none; padding: 0; margin: 16px 0; }
+  ol.mig > li { border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; margin: 0 0 10px; }
+  ol.mig > li.w { border-color: var(--warn); }
+  ol.mig h4 { margin: 0 0 4px; font-size: 15px; }
+  ol.mig p { margin: 4px 0; font-size: 14px; }
+  ol.mig pre { margin: 8px 0 2px; font-size: 12px; }
+  ol.mig .why { color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+
+<nav class="top">
+  <a href="../">← 이력서</a>
+  <span class="spacer"></span>
+  <a href="../myzzym/">마이짐</a>
+  <a class="on" href="../devops/">배포 인프라</a>
+  <a href="../gstreamer-edge-ai/">GStreamer 엣지 AI</a>
+</nav>
+
+<header>
+  <h1>배포 인프라 개선: Jenkins 비용 절감과 EKS 클러스터 마이그레이션</h1>
+  <p class="lead">처음에는 EC2·Jenkins 배포 구조를 세 번 고쳐 서버 비용을 줄였고, 후에 EKS·ArgoCD 기반 GitOps 배포를 운영하다가 EKS 버전 지원 종료에 맞춰 클러스터를 새 버전으로 옮겼습니다.</p>
+  <p class="meta">디파인 · EC2·Jenkins 배포 파이프라인 설계·운영 / 아이젠 · 2025.04 ~ 2026.03 · 쿠버네티스 매니페스트 작성, GitOps 배포 운영, EKS 버전 마이그레이션</p>
+  <ul class="tags">
+    <li>AWS</li><li>Jenkins</li><li>EKS</li><li>Kubernetes</li><li>ArgoCD</li><li>Karpenter</li>
+  </ul>
+  <p class="roles-h">담당 업무</p>
+  <div class="roles three" aria-label="담당 업무">
+    <div>
+      <span class="rk">CI/CD</span>
+      <h3>EC2·Jenkins 배포</h3>
+      <p>서비스 서버에서 하던 빌드를 중앙 Jenkins → S3 → CodeDeploy 배포로 분리하고, 빌드는 필요할 때만 Spot Instance에서 실행</p>
+      <ul><li>Jenkins</li><li>CodeDeploy</li></ul>
+    </div>
+    <div>
+      <span class="rk">GitOps</span>
+      <h3>EKS 배포 운영</h3>
+      <p>서비스 쿠버네티스 매니페스트(Kustomize) 작성, GitHub Actions → ECR → ArgoCD로 이어지는 배포 운영</p>
+      <ul><li>ArgoCD</li><li>Kustomize</li></ul>
+    </div>
+    <div>
+      <span class="rk">Migration</span>
+      <h3>EKS 클러스터 이전</h3>
+      <p>EKS 1.31 지원 종료에 맞춰 1.34 클러스터를 새로 만들고, 기존 배포 환경과 동일하게 다시 구성</p>
+      <ul><li>EKS</li><li>Karpenter</li></ul>
+    </div>
+  </div>
+  <p class="roles-h">핵심 내용</p>
+  <ul class="keys nonum" aria-label="핵심 내용">
+    <li><a href="#jenkins"><span><b>Jenkins 배포 구조 3단계 개선</b><span class="d">서비스 서버에서 빌드 분리 → 중앙 Jenkins + CodeDeploy → 빌드할 때만 Spot Instance. 서비스 인스턴스 요금 약 50%, Jenkins 서버 유지비 약 70% 절감</span></span><span class="go">1장 →</span></a></li>
+    <li><a href="#migration"><span><b>EKS 배포 운영과 클러스터 이전 (1.31 → 1.34)</b><span class="d">EKS·ArgoCD 기반 GitOps 배포를 운영하고, 버전 지원 종료에 맞춰 새 클러스터를 만들어 기존 배포 환경과 동일하게 다시 구성</span></span><span class="go">2장 →</span></a></li>
+  </ul>
+</header>
+
+<aside class="side-toc" aria-label="목차">
+  <b>목차</b>
+  <ol>
+    <li><a href="#jenkins">1. Jenkins 구조 3단계 개선</a></li>
+    <li><a href="#migration">2. 클러스터 마이그레이션</a></li>
+    <li><a href="#compare">3. EC2·Jenkins와 비교</a></li>
+    <li><a href="#retro">4. 진행하면서 느낀 점</a></li>
+  </ol>
+</aside>
+
+<!-- 1 -->
+<section id="jenkins">
+  <h2>1. EC2 + Jenkins 배포 구조 3단계 개선</h2>
+  <p>처음에는 서비스마다 EC2를 두고 Jenkins로 배포했습니다. 운영하면서 효율과 비용 문제가 보일 때마다 구조를 고쳤고, 결과적으로 세 번 바꿨습니다.</p>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 860 330" role="img" aria-label="Jenkins 배포 구조 3단계 변화">
+      <defs>
+        <marker id="j1" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrow"/></marker>
+        <marker id="j2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrow-hi"/></marker>
+      </defs>
+      <rect x="10" y="10" width="270" height="310" rx="10" class="zone"/>
+      <text x="24" y="34" class="t-h">1단계 · 서버마다 직접 빌드</text>
+      <rect x="30" y="56" width="230" height="44" rx="8" class="box"/>
+      <text x="145" y="83" text-anchor="middle" class="t-b">Git push</text>
+      <rect x="30" y="130" width="230" height="110" rx="8" class="box-w"/>
+      <text x="145" y="154" text-anchor="middle" class="t-b">서비스 EC2 (온디맨드)</text>
+      <text x="145" y="176" text-anchor="middle" class="t-s">소스 받아서 빌드</text>
+      <text x="145" y="194" text-anchor="middle" class="t-s">+ 서비스 실행</text>
+      <text x="145" y="222" text-anchor="middle" class="t-warn">빌드에 맞춘 큰 스펙 상시 유지</text>
+      <path d="M145 100 V128" class="ln" marker-end="url(#j1)"/>
+      <text x="145" y="272" text-anchor="middle" class="t-s">서버 수 × 빌드용 스펙</text>
+      <text x="145" y="290" text-anchor="middle" class="t-s">= 실행엔 필요 없는 비용</text>
+      <rect x="295" y="10" width="270" height="310" rx="10" class="zone"/>
+      <text x="309" y="34" class="t-h">2단계 · 중앙 Jenkins + S3 + CodeDeploy</text>
+      <rect x="315" y="56" width="230" height="58" rx="8" class="box-w"/>
+      <text x="430" y="80" text-anchor="middle" class="t-b">Jenkins 서버 (상시)</text>
+      <text x="430" y="100" text-anchor="middle" class="t-warn">모든 프로젝트 빌드 가능한 최대 스펙</text>
+      <rect x="315" y="140" width="230" height="40" rx="8" class="box"/>
+      <text x="430" y="165" text-anchor="middle" class="t-b">S3 (빌드 결과물)</text>
+      <rect x="315" y="206" width="230" height="40" rx="8" class="box"/>
+      <text x="430" y="231" text-anchor="middle" class="t-b">CodeDeploy</text>
+      <rect x="315" y="270" width="230" height="40" rx="8" class="box-hi"/>
+      <text x="430" y="295" text-anchor="middle" class="t-b">서비스 EC2: 실행만</text>
+      <path d="M430 114 V138" class="ln" marker-end="url(#j1)"/>
+      <path d="M430 180 V204" class="ln" marker-end="url(#j1)"/>
+      <path d="M430 246 V268" class="ln" marker-end="url(#j1)"/>
+      <rect x="580" y="10" width="270" height="310" rx="10" class="zone-hi"/>
+      <text x="594" y="34" class="t-h">3단계 · Spot Instance 빌드 서버</text>
+      <rect x="600" y="56" width="105" height="58" rx="8" class="box-hi"/>
+      <text x="652" y="80" text-anchor="middle" class="t-b">Jenkins</text>
+      <text x="652" y="100" text-anchor="middle" class="t-acc">최소 스펙</text>
+      <rect x="725" y="56" width="105" height="58" rx="8" class="box-g"/>
+      <text x="777" y="80" text-anchor="middle" class="t-b">Spot 빌드</text>
+      <text x="777" y="100" text-anchor="middle" class="t-g">빌드 때만 실행</text>
+      <path d="M705 85 H723" class="ln-hi" marker-end="url(#j2)"/>
+      <rect x="600" y="140" width="230" height="40" rx="8" class="box"/>
+      <text x="715" y="165" text-anchor="middle" class="t-b">S3 (빌드 결과물)</text>
+      <rect x="600" y="206" width="230" height="40" rx="8" class="box"/>
+      <text x="715" y="231" text-anchor="middle" class="t-b">CodeDeploy</text>
+      <rect x="600" y="270" width="230" height="40" rx="8" class="box-hi"/>
+      <text x="715" y="291" text-anchor="middle" class="t-b">서비스 EC2: 실행 스펙만</text>
+      <path d="M777 114 V138" class="ln" marker-end="url(#j1)"/>
+      <path d="M715 180 V204" class="ln" marker-end="url(#j1)"/>
+      <path d="M715 246 V268" class="ln" marker-end="url(#j1)"/>
+    </svg>
+    </div>
+    <figcaption>그림 1. 주황색은 비용 문제가 있던 지점, 파란색과 초록색은 개선된 지점입니다.</figcaption>
+  </figure>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th style="width:14%">단계</th><th>구조</th><th>서버 비용</th></tr></thead>
+    <tbody>
+      <tr><td><b>1단계</b></td><td>각 서비스 EC2에서 직접 빌드하고 실행</td><td>빌드에 필요한 CPU·메모리 때문에 <b>서비스 서버 스펙을 크게 유지</b></td></tr>
+      <tr><td><b>2단계</b></td><td>중앙 Jenkins에서 빌드 → S3 → CodeDeploy로 배포. 서비스 서버는 실행만</td><td>여러 프로젝트를 빌드하는 <b>Jenkins 서버를 최대 스펙으로 상시 유지</b></td></tr>
+      <tr><td><b>3단계</b></td><td>Jenkins는 최소 스펙, <b>빌드할 때만 Spot Instance를 빌드 서버로 실행</b></td><td>빌드 시간만큼만, Spot 가격으로 비용 발생</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p><b>결과</b>: 서비스 인스턴스 스펙을 평균 한 단계씩 낮춰 요금을 <b>약 50%</b> 줄였고, Jenkins 서버 유지비도 <b>약 70%</b> 줄였습니다.</p>
+</section>
+<!-- 2 -->
+<section id="migration">
+  <h2>2. EKS 클러스터 마이그레이션</h2>
+  <p>회사에는 EKS 클러스터와 ArgoCD 기반 배포 환경이 이미 구축되어 있었고, 저는 그 위에 새 서비스를 추가하며 배포를 운영했습니다. 그러다 EKS 1.31의 표준 지원이 끝나 버전을 올려야 했습니다. 버전을 1.34로 옮기면서, 그에 맞춰 클러스터 안의 다른 구성 요소도 아래와 같이 함께 바꿨습니다.</p>
+  <table>
+    <thead><tr><th style="width:20%">항목</th><th style="width:22%">이전</th><th style="width:22%">이후</th><th>이유</th></tr></thead>
+    <tbody>
+      <tr><td>Kubernetes</td><td>1.31</td><td>1.34</td><td>표준 지원 종료</td></tr>
+      <tr><td>Karpenter</td><td>1.0.8</td><td>1.7.4</td><td>새 쿠버네티스 버전 지원</td></tr>
+      <tr><td>노드 OS</td><td>Amazon Linux 2</td><td>Amazon Linux 2023</td><td>1.33부터 AL2용 EKS AMI 미제공</td></tr>
+      <tr><td>cert-manager</td><td>v1.16.1</td><td>v1.19.2</td><td>새 클러스터에 맞춰 최신 안정 버전으로 업데이트</td></tr>
+      <tr><td>노드 구매 방식</td><td>on-demand</td><td>spot + on-demand</td><td>비용</td></tr>
+    </tbody>
+  </table>
+
+  <div class="note">
+    <b>버전 업그레이드 대신 새 클러스터로 옮긴 이유</b>
+    보통은 기존 클러스터를 그 자리에서 업그레이드합니다. 하지만 위처럼 쿠버네티스 버전뿐 아니라 Karpenter, 노드 OS, cert-manager까지 함께 바뀌어야 해서, 운영 중인 클러스터에서 한꺼번에 바꾸다 문제가 생기면 서비스에 바로 영향이 가고 되돌리기도 어려웠습니다. 그래서 혹시 모를 이슈에 대비해 기존 클러스터는 그대로 둔 채 같은 VPC에 1.34 클러스터를 새로 만들고, 새 클러스터에서 먼저 확인한 뒤 서비스를 옮겼습니다. 문제가 생겨도 기존 클러스터로 돌아갈 수 있었고, VPC·서브넷은 그대로 써서 네트워크를 다시 만들 필요도 없었습니다.
+  </div>
+
+  <h3>클러스터 마이그레이션 구조 (기존 구조 기반)</h3>
+  <p>새 클러스터도 기존과 같은 구조로 다시 구성했습니다. 네트워크(VPC·서브넷)와 매니페스트 저장소는 그대로 쓰고, 그 위에 기존 클러스터와 동일하게 관리형 노드와 Karpenter 노드, 외부 요청을 받는 ingress-nginx(NLB), 인증서를 발급하는 cert-manager, 배포를 맡는 ArgoCD를 다시 올렸습니다.</p>
+  <p>클러스터가 바뀌면서 클러스터 이름이나 ID에 묶여 있던 연결, 즉 Karpenter가 찾는 서브넷 태그, cert-manager가 쓰는 IAM 역할의 신뢰 관계, NLB, ArgoCD의 배포 대상은 새 클러스터 기준으로 다시 이어 줬습니다. 그림의 주황색이 그 부분입니다.</p>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 860 560" role="img" aria-label="마이그레이션 변경 지점 지도">
+      <defs>
+        <marker id="x0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrow"/></marker>
+        <marker id="xw" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrow-bad"/></marker>
+      </defs>
+      <rect x="6" y="6" width="848" height="548" rx="12" class="zone"/>
+      <text x="20" y="28" class="t-h">AWS 계정 · ap-northeast-2</text>
+
+      <!-- row1 -->
+      <rect x="20" y="40" width="250" height="56" rx="8" class="box-w"/>
+      <text x="34" y="62" class="t-b">IAM 역할 · cert-manager</text>
+      <text x="34" y="80" class="t-s">신뢰 관계에 새 OIDC 공급자 추가</text>
+
+      <rect x="20" y="106" width="250" height="56" rx="8" class="box-hi"/>
+      <text x="34" y="128" class="t-b">Karpenter IAM 역할·SQS 큐</text>
+      <text x="34" y="146" class="t-s">CloudFormation 스택</text>
+
+      <rect x="300" y="40" width="260" height="122" rx="8" class="box-hi"/>
+      <text x="314" y="64" class="t-b">EKS 컨트롤 플레인 · 신규 클러스터</text>
+      <text x="314" y="84" class="t-s">Kubernetes 1.34 · eksctl로 생성</text>
+      <text x="314" y="102" class="t-s">기존 서브넷 ID 지정</text>
+      <rect x="314" y="114" width="232" height="34" rx="6" class="box"/>
+      <text x="430" y="136" text-anchor="middle" class="t-m">OIDC 공급자 (클러스터마다 새 ID)</text>
+
+      <rect x="590" y="40" width="250" height="56" rx="8" class="box"/>
+      <text x="604" y="62" class="t-b">Route53</text>
+      <text x="604" y="80" class="t-s">도메인 · 인증서 검증용 TXT 레코드</text>
+      <rect x="590" y="106" width="250" height="56" rx="8" class="box"/>
+      <text x="604" y="128" class="t-b">ECR</text>
+      <text x="604" y="146" class="t-s">서비스 이미지 · 그대로 사용</text>
+
+      <!-- trust line -->
+      <path d="M312 124 L274 84" class="ln-bad" marker-end="url(#xw)" style="stroke-dasharray:5 3"/>
+      <text x="280" y="176" class="t-warn">신뢰: 새 OIDC → IAM 역할</text>
+
+      <!-- VPC -->
+      <rect x="20" y="190" width="820" height="352" rx="10" class="box" style="fill:none"/>
+      <text x="34" y="212" class="t-b">기존 VPC</text>
+      <text x="826" y="212" text-anchor="end" class="t-s">그대로 재사용</text>
+
+      <rect x="34" y="224" width="256" height="150" rx="8" class="box-w"/>
+      <text x="48" y="246" class="t-b">Public Subnet 2a</text>
+      <rect x="304" y="224" width="256" height="150" rx="8" class="box-w"/>
+      <text x="318" y="246" class="t-b">Public Subnet 2b</text>
+      <rect x="574" y="224" width="252" height="150" rx="8" class="box-w"/>
+      <text x="588" y="246" class="t-b">Public Subnet 2c</text>
+      <text x="48" y="264" class="t-warn">discovery 태그 → 신규 클러스터</text>
+      <text x="318" y="264" class="t-warn">discovery 태그 → 신규 클러스터</text>
+      <text x="588" y="264" class="t-warn">discovery 태그 → 신규 클러스터</text>
+
+      <rect x="48" y="276" width="228" height="36" rx="6" class="box-hi"/><text x="162" y="299" text-anchor="middle" class="t-m">관리형 노드 (AL2023)</text>
+      <rect x="318" y="276" width="228" height="36" rx="6" class="box-hi"/><text x="432" y="299" text-anchor="middle" class="t-m">관리형 노드 (AL2023)</text>
+      <rect x="588" y="276" width="224" height="36" rx="6" class="box-hi"/><text x="700" y="299" text-anchor="middle" class="t-m">관리형 노드 (AL2023)</text>
+      <rect x="48" y="322" width="228" height="36" rx="6" class="box-hi" style="stroke-dasharray:4 3"/><text x="162" y="345" text-anchor="middle" class="t-m">Karpenter 노드</text>
+      <rect x="318" y="322" width="228" height="36" rx="6" class="box-hi" style="stroke-dasharray:4 3"/><text x="432" y="345" text-anchor="middle" class="t-m">Karpenter 노드</text>
+      <rect x="588" y="322" width="224" height="36" rx="6" class="box-hi" style="stroke-dasharray:4 3"/><text x="700" y="345" text-anchor="middle" class="t-m">Karpenter 노드</text>
+
+      <text x="34" y="400" class="t-h">클러스터 안 (노드 위에서 실행)</text>
+      <rect x="34" y="410" width="190" height="62" rx="8" class="box-hi"/>
+      <text x="48" y="432" class="t-b">Karpenter 1.7.4</text>
+      <text x="48" y="450" class="t-s">NodePool · EC2NodeClass</text>
+      <text x="48" y="464" class="t-s">AL2023 · spot + on-demand</text>
+      <rect x="234" y="410" width="190" height="62" rx="8" class="box-hi"/>
+      <text x="248" y="432" class="t-b">ingress-nginx</text>
+      <text x="248" y="450" class="t-s">새 NLB 생성</text>
+      <rect x="434" y="410" width="190" height="62" rx="8" class="box-hi"/>
+      <text x="448" y="432" class="t-b">cert-manager v1.19.2</text>
+      <text x="448" y="450" class="t-s">ServiceAccount ↔ IAM 역할</text>
+      <text x="448" y="464" class="t-s">ClusterIssuer</text>
+      <rect x="634" y="410" width="192" height="62" rx="8" class="box-hi"/>
+      <text x="648" y="432" class="t-b">ArgoCD</text>
+      <text x="648" y="450" class="t-s">TLS Ingress · 계정 · 권한</text>
+      <rect x="34" y="482" width="792" height="46" rx="8" class="box-g"/>
+      <text x="430" y="510" text-anchor="middle" class="t-b">서비스들 · ArgoCD Application 연결 후 배포</text>
+
+      <path d="M530 410 Q 560 300 700 96" class="ln-d" marker-end="url(#x0)"/>
+      <text x="640" y="190" class="t-s">TXT 레코드</text>
+    </svg>
+    </div>
+    <figcaption>그림 3. 네트워크(VPC·서브넷)와 저장소는 그대로 두고, 클러스터와 그 안의 구성 요소를 새로 만들어 기존 자원에 다시 연결했습니다.</figcaption>
+  </figure>
+  <div class="legend"><span><i class="k"></i>그대로</span><span><i class="n"></i>새로 생성</span><span><i class="m"></i>기존 자원 수정</span></div>
+
+
+</section>
+<!-- 3 -->
+<section id="compare">
+  <h2>3. EC2·Jenkins와 비교한 EKS·GitOps 운영</h2>
+  <p>마이그레이션 전후 모두 EKS 위에서 GitOps 방식(GitHub Actions → ECR → 매니페스트 저장소 → ArgoCD)으로 배포했습니다. 앞서의 EC2·Jenkins 방식과 비교하면 다음과 같습니다.</p>
+  <figure>
+    <div class="scroll">
+    <svg viewBox="0 0 860 250" role="img" aria-label="배포 방식 비교">
+      <defs><marker id="c0" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="arrow"/></marker></defs>
+      <rect x="10" y="10" width="410" height="230" rx="10" class="zone"/>
+      <text x="24" y="32" class="t-h">이전 · 명령형 배포</text>
+      <rect x="24" y="44" width="110" height="40" rx="6" class="box"/><text x="79" y="68" text-anchor="middle" class="t-m">Jenkins 빌드</text>
+      <rect x="150" y="44" width="110" height="40" rx="6" class="box"/><text x="205" y="68" text-anchor="middle" class="t-m">S3 · CodeDeploy</text>
+      <rect x="276" y="44" width="130" height="40" rx="6" class="box-w"/><text x="341" y="68" text-anchor="middle" class="t-m">서버별 스크립트</text>
+      <path d="M134 64 H148" class="ln" marker-end="url(#c0)"/><path d="M260 64 H274" class="ln" marker-end="url(#c0)"/>
+      <rect x="24" y="100" width="382" height="126" rx="6" class="box-w"/>
+      <text x="36" y="122" class="t-b">각 EC2에서</text>
+      <text x="36" y="144" class="t-m">nginx 정지 → 기존 프로세스 종료</text>
+      <text x="36" y="164" class="t-m">→ 새 버전 실행 → nginx 시작</text>
+      <text x="36" y="188" class="t-warn">교체하는 동안 요청을 받지 못하는 순간이 생김</text>
+      <text x="36" y="208" class="t-warn">서버 수만큼 같은 일이 반복</text>
+
+      <rect x="440" y="10" width="410" height="230" rx="10" class="zone-hi"/>
+      <text x="454" y="32" class="t-h">이후 · 선언형 배포 (GitOps)</text>
+      <rect x="454" y="44" width="110" height="40" rx="6" class="box"/><text x="509" y="68" text-anchor="middle" class="t-m">Actions 빌드</text>
+      <rect x="580" y="44" width="110" height="40" rx="6" class="box-g"/><text x="635" y="68" text-anchor="middle" class="t-m">Git에 태그 기록</text>
+      <rect x="706" y="44" width="130" height="40" rx="6" class="box-p"/><text x="771" y="68" text-anchor="middle" class="t-m">ArgoCD 동기화</text>
+      <path d="M564 64 H578" class="ln" marker-end="url(#c0)"/><path d="M690 64 H704" class="ln" marker-end="url(#c0)"/>
+      <rect x="454" y="100" width="382" height="126" rx="6" class="box-hi"/>
+      <text x="466" y="122" class="t-b">쿠버네티스가</text>
+      <text x="466" y="144" class="t-m">새 Pod 먼저 실행 → 옛 Pod 종료</text>
+      <text x="466" y="164" class="t-m">→ 하나씩 교체 (롤링 업데이트)</text>
+      <text x="466" y="188" class="t-acc">교체 중에도 남은 Pod가 요청을 받음</text>
+      <text x="466" y="208" class="t-acc">서비스·서버 수와 관계없이 같은 흐름</text>
+    </svg>
+    </div>
+    <figcaption>그림 2. 명령을 순서대로 실행하던 배포에서, 원하는 상태를 선언하는 배포로 바뀌었습니다.</figcaption>
+  </figure>
+  <div class="tablewrap">
+  <table>
+    <thead><tr><th style="width:17%">항목</th><th>EC2 + Jenkins</th><th>EKS + GitOps</th></tr></thead>
+    <tbody>
+      <tr><td><b>배포 중 서비스</b></td><td>nginx를 내리고 프로세스를 바꾼 뒤 다시 올림. 새 앱이 뜰 때까지 중단</td><td><b>롤링 업데이트</b>로 새 Pod를 먼저 띄우고 옛 Pod를 내려 배포 중단을 크게 줄임. 운영은 Pod 2개</td></tr>
+      <tr><td><b>배포 이력·롤백</b></td><td>Jenkins 빌드 기록과 S3 결과물을 찾아 다시 배포</td><td><b>Git 커밋 = 배포 기록</b>. 커밋을 되돌리면 이전 버전으로 복귀</td></tr>
+      <tr><td><b>빌드 환경</b></td><td>Jenkins 서버와 빌드용 Spot 인스턴스를 직접 관리</td><td>GitHub Actions 관리형 러너. 빌드 서버 관리 없음</td></tr>
+      <tr><td><b>장애 복구</b></td><td>자동 복구 없음. 프로세스가 죽으면 서버에 들어가 직접 다시 실행하거나 재배포</td><td>Deployment가 지정한 Pod 수를 계속 유지. Pod가 죽으면 쿠버네티스가 다시 띄움</td></tr>
+      <tr><td><b>자원·비용</b></td><td>서비스마다 EC2를 두고 스펙을 직접 조정</td><td>여러 서비스가 노드를 나눠 쓰고, <b>Karpenter</b>가 필요할 때 Spot 위주로 노드를 늘리고 줄임</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note">
+    <b>운영이 편해진 점, 그리고 대신 늘어난 일</b>
+    Pod가 죽어도 쿠버네티스가 다시 띄우고, 배포 기록과 롤백이 Git에 남고, 노드도 Karpenter가 필요에 따라 늘리고 줄이다 보니 서버에 직접 들어가 대응하는 일이 크게 줄었습니다. 대신 컨트롤 플레인, 노드, 애드온까지 관리할 대상이 늘었고, 쿠버네티스 버전 지원 기간에 맞춰 주기적으로 업그레이드도 해야 합니다. 2장의 클러스터 마이그레이션이 바로 그 일이었습니다.
+  </div>
+</section>
+<!-- 4 -->
+<section id="retro">
+  <h2>4. 진행하면서 느낀 점</h2>
+  <div class="reflect">
+    <h4>단계별로 고쳐 온 배포 인프라</h4>
+    <p>처음부터 정해진 구조를 그대로 쓴 것이 아니라, 서버에서 직접 빌드하던 구조에서 시작해 빌드 서버를 분리하고, 빌드할 때만 Spot을 띄우고, 이후 EKS·GitOps 환경을 운영하기까지 그때그때 생긴 효율과 비용 문제를 하나씩 풀면서 바꿔 왔습니다. 단계마다 왜 바꿔야 하는지를 직접 겪다 보니, 각 구성 요소가 어떤 문제를 해결하려고 있는지 자연스럽게 이해할 수 있었습니다.</p>
+    <h4>다양한 AWS 서비스 경험</h4>
+    <p>EC2, S3, CodeDeploy, Spot Instance로 시작해 EKS, ECR, VPC, IAM, Route53, SQS까지, 배포 구조를 바꾸고 클러스터를 옮기는 과정에서 여러 AWS 서비스를 직접 다뤄 볼 수 있었습니다.</p>
+    <h4>다시 구성해 보며 이해한 쿠버네티스 환경</h4>
+    <p>이미 구축된 EKS 환경을 쓰기만 할 때는 잘 보이지 않던 부분을, 클러스터를 새로 만들어 기존과 같게 다시 구성하면서 하나씩 이해하게 됐습니다. 노드, Ingress, 인증서, 배포 도구가 각각 어떤 역할을 하고 서로 어떻게 연결되는지 직접 확인해 본 경험이었습니다.</p>
+  </div>
+</section>
+
+<footer>
+  <a href="../myzzym/">← 이전: 마이짐</a>
+  <a href="../gstreamer-edge-ai/">다음: GStreamer 엣지 AI →</a>
+</footer>
+
+</main>
+
+<button class="totop" type="button" aria-label="맨 위로">↑</button>
+<script src="../assets/portfolio.js"></script>
+</body>
+</html>
