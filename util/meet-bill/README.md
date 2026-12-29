@@ -6,7 +6,7 @@
 
 ## 웹에서 바로 쓰기
 
-<https://rosedskim.github.io/meet-bill/>
+<https://rosedskim.github.io/util/meet-bill/>
 
 설치, 서버, 계정이 필요 없어요.
 

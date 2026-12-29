@@ -1,4 +1,5 @@
-[현재 상태] 2026-12-30 매장 363곳을 stores.tsv 하나로 고정. https://rosedskim.github.io/buffet-integration/ 에 배포
+[현재 상태] 2026-12-30 매장 363곳을 stores.tsv 하나로 고정. https://rosedskim.github.io/util/buffet-integration/ 에 배포
+[이전] 2026-12-30 저장소를 rosedskim/rosedskim.github.io의 util/buffet-integration 으로 옮김(커밋 이력 보존)
 
 [실행] python3 -m http.server 10000 --bind 127.0.0.1  ->  http://localhost:10000
 [매장 수정] stores.tsv를 고친다(칸은 탭으로 구분) -> node test.mjs -> main에 push하면 자동 배포

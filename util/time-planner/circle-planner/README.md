@@ -5,7 +5,7 @@
 
 ## 웹에서 바로 쓰기
 
-<https://rosedskim.github.io/time-planner/circle-planner/> 을 열면 설치 없이 바로 쓸 수 있어요. 웹에서 써도 데이터는 내 PC의 파일(JSON)로 저장하고 불러와요. 앱은 데이터를 어디로도 보내지 않고, 브라우저 저장소도 쓰지 않아요.
+<https://rosedskim.github.io/util/time-planner/circle-planner/> 을 열면 설치 없이 바로 쓸 수 있어요. 웹에서 써도 데이터는 내 PC의 파일(JSON)로 저장하고 불러와요. 앱은 데이터를 어디로도 보내지 않고, 브라우저 저장소도 쓰지 않아요.
 
 ![개인 시간표 화면](screenshot.png)
 
