@@ -1,0 +1,8 @@
+[
+ {"feature": "모든 매장 정보를 텍스트파일 하나(stores.tsv)로 고정", "pass": true},
+ {"feature": "실제 카카오 지도에 363곳 모두 표시", "pass": true},
+ {"feature": "브랜드 9개로 나눠 켜고 끄기", "pass": true},
+ {"feature": "최소~최대 가격 표시와 가격대 필터", "pass": true},
+ {"feature": "GitHub Pages 배포", "pass": true},
+ {"feature": "가격 미확인 2곳과 추정 가격 확인", "pass": false}
+]

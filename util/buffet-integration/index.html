@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>뷔페 한눈에 지도</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; height: 100vh; height: 100dvh; display: flex; font: 15px/1.5 -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; color: #222; }
+  aside { width: 300px; padding: 20px; overflow-y: auto; border-right: 1px solid #ddd; }
+  h1 { font-size: 20px; margin: 0 0 12px; }
+  #map { flex: 1; min-height: 0; background: #f2f2f2; }
+  .band { display: block; margin-bottom: 12px; font-size: 13px; color: #555; }
+  .band select { display: block; width: 100%; margin-top: 4px; padding: 8px; font: 15px/1.4 inherit; font-family: inherit; }
+  #brands label { display: flex; align-items: center; gap: 8px; padding: 5px 0; cursor: pointer; line-height: 1.3; }
+  #brands small { display: block; color: #666; }
+  #brands output { margin-left: auto; color: #666; }
+  .dot { flex: none; width: 24px; height: 24px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 700; display: grid; place-items: center; }
+  #status { margin: 12px 0; color: #555; }
+  #status.error { color: #b00020; white-space: pre-line; }
+  .hint, details { font-size: 13px; color: #666; }
+  ul { padding-left: 18px; }
+  .info { width: 280px; padding: 12px; font-size: 13px; line-height: 1.5; white-space: normal; }
+  .info b { font-size: 15px; display: block; padding-right: 16px; }
+  .info .price { font-size: 15px; font-weight: 700; }
+  .info .note { color: #b00020; }
+  .info .sub { color: #666; }
+  .info a { margin-right: 10px; }
+  @media (max-width: 700px) { body { flex-direction: column; } aside { width: 100%; max-height: 42%; padding: 12px 16px; border: 0; } }
+</style>
+</head>
+<body>
+<aside>
+  <h1>뷔페 한눈에 지도</h1>
+  <label class="band">가격대 (성인 1명)
+    <select id="band"><option value="">전체</option></select>
+  </label>
+  <div id="brands"></div>
+  <p id="status" role="status">불러오는 중…</p>
+  <details id="missing" hidden><summary></summary><ul></ul></details>
+  <p class="hint">시간대와 요일에 따라 가격이 달라 최소~최대로 표시합니다. 고른 가격대에 갈 수 있는 시간대가 있으면 지도에 나옵니다. 2026년 12월에 조사한 정보이니 방문 전에 매장에 확인하세요.</p>
+</aside>
+<div id="map"></div>
+
+<script type="module">
+import { KAKAO_JS_KEY } from "./config.js";
+import { parseStores, inBand, priceText, BANDS } from "./data.js";
+
+const BRANDS = {
+  "애슐리퀸즈": { mark: "애", color: "#1b7f3b" },
+  "쿠우쿠우": { mark: "쿠", color: "#c62828" },
+  "고메스퀘어": { mark: "고", color: "#6a1b9a" },
+  "빕스": { mark: "빕", color: "#8a5a00" },
+  "다이닝원": { mark: "다", color: "#00707a" },
+  "더파티": { mark: "파", color: "#c2185b" },
+  "마키노차야": { mark: "마", color: "#37474f" },
+  "바이킹스워프": { mark: "바", color: "#bf4300" },
+  "호텔뷔페": { mark: "호", color: "#1a4fa3" },
+};
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const status = (msg, error = false) => { $("status").textContent = msg; $("status").className = error ? "error" : ""; };
+
+let map, info, opened, stores = [];
+
+BANDS.forEach(([label], i) => $("band").append(el("option", { value: i, textContent: label })));
+$("band").onchange = update;
+for (const [name, b] of Object.entries(BRANDS)) {
+  const dot = el("span", { className: "dot", textContent: b.mark }); dot.style.background = b.color;
+  b.box = el("input", { type: "checkbox", checked: true, onchange: update });
+  b.price = el("small");
+  b.count = el("output", { textContent: "–" });
+  $("brands").append(el("label", {}, b.box, dot, el("span", { textContent: name }, b.price), b.count));
+}
+
+const visible = (s) => BRANDS[s.브랜드].box.checked && inBand(s, BANDS[$("band").value]);
+
+function update() {
+  const band = BANDS[$("band").value];
+  for (const s of stores) s.marker?.setMap(visible(s) ? map : null);
+  if (opened && !visible(opened)) { info.close(); opened = null; }
+  for (const [name, b] of Object.entries(BRANDS)) b.count.textContent = stores.filter((s) => s.브랜드 === name && s.marker && inBand(s, band)).length;
+  status(`${stores.filter((s) => s.marker && visible(s)).length}곳 표시`);
+}
+
+function loadSdk() {
+  return new Promise((ok, fail) => {
+    const s = el("script", { src: `https://dapi.kakao.com/v2/maps/sdk.js?appkey=${encodeURIComponent(KAKAO_JS_KEY)}&libraries=services&autoload=false` });
+    s.onload = () => kakao.maps.load(ok);
+    s.onerror = () => fail(new Error(`카카오 지도를 불러오지 못했습니다.
+카카오에 ${location.origin} 도메인이 등록되어 있는지, 카카오맵 사용 설정이 켜져 있는지 확인하세요.`));
+    document.head.append(s);
+  });
+}
+
+const markerImage = (b, hollow) => new kakao.maps.MarkerImage(
+  "data:image/svg+xml;charset=utf-8," + encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="28" height="28"><circle cx="14" cy="14" r="12" fill="${hollow ? "#fff" : b.color}" stroke="${hollow ? b.color : "#fff"}" stroke-width="2"/><text x="14" y="18.5" font-size="12" font-weight="700" text-anchor="middle" fill="${hollow ? b.color : "#fff"}" font-family="sans-serif">${b.mark}</text></svg>`),
+  new kakao.maps.Size(28, 28), { offset: new kakao.maps.Point(14, 14) });
+
+const link = (href, textContent) => el("a", { href, textContent, target: "_blank", rel: "noopener" });
+
+function card(s) {
+  const row = (textContent, className = "") => textContent ? [el("div", { textContent, className })] : [];
+  const q = encodeURIComponent(s.매장명);
+  return el("div", { className: "info" },
+    el("b", { textContent: s.매장명 }),
+    ...row(s.상태, "note"),
+    ...row(priceText(s.최소가격, s.최대가격), "price"),
+    ...row(s.가격설명, "sub"),
+    ...row(`${s.주소} ${s.상세위치}`.trim()), ...row(s.전화), ...row(s.영업시간),
+    ...row(s.출처 && `출처: ${s.출처}`, "sub"),
+    link(`https://map.naver.com/p/search/${q}`, "네이버지도"), link(`https://map.kakao.com/link/search/${q}`, "카카오맵"));
+}
+
+// 좌표는 저장하지 않고 열 때마다 주소로 구한다. 카카오가 좌표 저장을 허용하지 않기 때문이다.
+function geocode(geocoder, address) {
+  const { Status } = kakao.maps.services;
+  return new Promise((ok, fail) => geocoder.addressSearch(address, (r, st) => {
+    if (st === Status.OK) ok(new kakao.maps.LatLng(r[0].y, r[0].x));
+    else if (st === Status.ZERO_RESULT) ok(null);
+    else fail(new Error("주소 변환 오류"));
+  }));
+}
+
+async function placeAll() {
+  const geocoder = new kakao.maps.services.Geocoder();
+  const bounds = new kakao.maps.LatLngBounds(), missing = [];
+  let next = 0, done = 0;
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    while (next < stores.length) {
+      const s = stores[next++];
+      const position = await geocode(geocoder, s.주소).catch(() => null);
+      status(`매장 표시 중… ${++done}/${stores.length}`);
+      if (!position) { missing.push(s.매장명); continue; }
+      s.marker = new kakao.maps.Marker({ position, title: s.매장명, image: markerImage(BRANDS[s.브랜드], !!s.상태), map: visible(s) ? map : null });
+      kakao.maps.event.addListener(s.marker, "click", () => { opened = s; info.setContent(card(s)); info.open(map, s.marker); });
+      bounds.extend(position);
+    }
+  }));
+  if (!bounds.isEmpty()) map.setBounds(bounds);
+  $("missing").hidden = !missing.length;
+  $("missing").querySelector("summary").textContent = `지도에 표시하지 못한 매장 ${missing.length}곳`;
+  $("missing").querySelector("ul").replaceChildren(...missing.map((n) => el("li", { textContent: n })));
+  update();
+}
+
+try {
+  const r = await fetch("stores.tsv", { cache: "no-cache" });
+  if (!r.ok) throw new Error("stores.tsv 파일을 읽지 못했습니다.");
+  stores = parseStores(await r.text());
+  for (const [name, b] of Object.entries(BRANDS)) {
+    const priced = stores.filter((s) => s.브랜드 === name && s.최소가격);
+    b.price.textContent = priceText(Math.min(...priced.map((s) => s.최소가격)), Math.max(...priced.map((s) => s.최대가격)));
+  }
+  await loadSdk();
+  map = new kakao.maps.Map($("map"), { center: new kakao.maps.LatLng(36.4, 127.8), level: 13 });
+  map.addControl(new kakao.maps.ZoomControl(), kakao.maps.ControlPosition.RIGHT);
+  info = new kakao.maps.InfoWindow({ removable: true, zIndex: 10 });
+  await placeAll();
+} catch (e) { status(e.message, true); }
+</script>
+</body>
+</html>
