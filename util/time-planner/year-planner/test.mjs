@@ -18,4 +18,6 @@ assert.equal(normalize(wrap({ 2027: { goals: [{ items: [{ t: "주 2회 운동", 
 assert.equal(p.goals[1].name, "자산");
 const q = normalize(wrap({ 2027: { goals: [{ name: "" }, { name: "저축" }] } }))[2027];
 assert.deepEqual(q.goals.slice(0, 3).map((g) => g.name), ["", "저축", "커리어"]);
+// 색 번호: 없거나 이상하면 자리 번호, 옮긴 목표는 저장된 값
+assert.deepEqual(normalize(wrap({ 2027: { theme: "x", goals: [{ c: 7 }, { c: 8 }, { c: "1" }] } }))[2027].goals.map((g) => g.c), [7, 1, 2, 3, 4, 5, 6, 7]);
 console.log("ok");
